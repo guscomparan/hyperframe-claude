@@ -30,3 +30,7 @@ assets/stickers/gustavo-avatar.png
 
 # HyperFrames working cache
 .hyperframes/
+
+# Python bytecode (build artifacts, never source)
+__pycache__/
+*.pyc

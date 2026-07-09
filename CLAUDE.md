@@ -31,6 +31,11 @@ so the project stays current. Specifically:
 1. **Edit the source of truth.** Skills live in `.agents/skills/<name>/`; `.claude/skills` is a
    **symlink** to it (one place — no copy to sync). Update `SKILL.md`, the relevant
    `references/*.md`, helper `scripts/`, and any config template the change implies.
+   > **Not a violation:** the "one place" rule is about the `.claude/skills` → `.agents/skills`
+   > symlink only. The `edit/*` scripts are a **deliberate, kept-in-sync copy** of
+   > `.agents/skills/tiktok-studio/scripts/*` — the skill package must stay self-contained so its
+   > pipeline runs when installed into a fresh project that has no `edit/` yet. Don't flag this as
+   > drift; just keep the two copies byte-identical when you change either (edit both in the same turn).
 2. **Stay scoped & concise.** Change only what the request implies; don't rewrite unrelated
    guidance. Prefer correcting an existing line over appending a new one.
 3. **Flag contradictions BEFORE applying.** If the request conflicts with another skill or an

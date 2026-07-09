@@ -33,7 +33,7 @@ are **never** altered — everything is overlay, timing, and audio on top of the
    re-render — do NOT hold up the build, the stickers, or the export waiting for this answer.
    **Then STAGE the upload-ready copy (mandatory):** once the title + @handle are confirmed and the
    final master is exported, run `edit/ready.sh <name>` — it copies `videos/<name>/<name>_REC709.mp4`
-   to `/Users/gustavo/guscomparan/ready-to-upload/`. Do this **BEFORE any cleanup** so an
+   to the `ready-to-upload/` folder beside the repo (override with `READY_DIR=…`). Do this **BEFORE any cleanup** so an
    upload-ready copy survives `edit/finish.sh`. (Never run `finish.sh` until this copy exists.)
 2. **Never crop, zoom, or reframe the person.** Keep the original 9:16 frame and the
    face exactly as shot. Overlays go in the margins (title above the head, images/captions at
@@ -138,7 +138,7 @@ write into that subfolder. **Preview is free; the slow render is only the final 
 5. edit/checkup.py <name>          →  MANDATORY GATE (Hard Rule 11): double-checks ALL voice + ALL images.
                                       Must PASS + eyeball _checkup_stickers.png BEFORE presenting/titles.
 6. edit/export.sh <name>           →  videos/<name>/<name>_REC709.mp4   (SLOW — only once checkup passes + approved)
-7. confirm TITLE + @handle, then  edit/ready.sh <name>  →  copy master to /Users/gustavo/guscomparan/ready-to-upload/ (MANDATORY, before cleanup)
+7. confirm TITLE + @handle, then  edit/ready.sh <name>  →  copy master to sibling ready-to-upload/ (MANDATORY, before cleanup)
 8. upload it, then  edit/finish.sh <name>   →  delete everything for that video (manual)
 ```
 
@@ -386,8 +386,8 @@ the title and never on the face; **color natural — not dark, not gray**. `ffpr
 render: `npx hyperframes render -c videos/<name>/index.html --variables '{"title":"NUEVO"}' --fps 60 -o videos/<name>/out.mp4`
 
 **Stage the upload-ready copy FIRST (mandatory, after title/@handle confirmed):**
-`edit/ready.sh <name>` copies the final `<name>_REC709.mp4` to
-`/Users/gustavo/guscomparan/ready-to-upload/` (override with `READY_DIR=…`). This must run before
+`edit/ready.sh <name>` copies the final `<name>_REC709.mp4` to the `ready-to-upload/` folder
+beside the repo (override with `READY_DIR=…`). This must run before
 any cleanup so the finished video survives the wipe.
 
 **Delete when done (manual):** `edit/finish.sh <name>` removes the whole `videos/<name>/`
@@ -408,7 +408,7 @@ videos/<name>/                 # one self-contained subfolder per video:
   _checkup_stickers.png        # contact sheet written by checkup.py (eyeball before presenting)
   index.html, <name>_REC709.mp4
 edit/                          # shared builders + scripts (new/build/checkup/export/ready/finish, *.py)
-/Users/gustavo/guscomparan/ready-to-upload/   # sibling: upload-ready masters (edit/ready.sh copies here before cleanup)
+../ready-to-upload/            # sibling of the repo: upload-ready masters (edit/ready.sh copies here before cleanup; override READY_DIR)
 assets/sfx/{pop-click,camera}.mp3 ; music/*.mp3 (drop tracks here)   # shared, reused
 assets/stickers/gustavo.jpeg (+ gustavo-avatar.png)       # shared avatar
 ~/.local/bin/ffmpeg-tonemap    # zscale ffmpeg for HLG→SDR (see color-and-export.md)
