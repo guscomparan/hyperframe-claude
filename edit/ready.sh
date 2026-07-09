@@ -9,7 +9,8 @@ cd "$(dirname "$0")/.."
 
 NAME="${1:?usage: edit/ready.sh <name>}"
 SRC="videos/$NAME/${NAME}_REC709.mp4"
-DEST_DIR="${READY_DIR:-/Users/gustavo/guscomparan/ready-to-upload}"
+# Default dest: a `ready-to-upload/` folder beside the repo root (override with READY_DIR=/some/path).
+DEST_DIR="${READY_DIR:-$(dirname "$(pwd)")/ready-to-upload}"
 
 [ -f "$SRC" ] || { echo "[ready] no master at $SRC — run edit/export.sh $NAME first (and confirm title/@handle)."; exit 1; }
 mkdir -p "$DEST_DIR"
