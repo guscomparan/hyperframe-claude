@@ -89,6 +89,24 @@ npm run check
 
 Fix all errors before presenting the result. Inspect warnings should be reviewed before rendering.
 
+## PR Sizing
+
+**Soft target: ≤20 files per PR.** Smaller PRs get a sharper automated review — the reviewer's
+quality degrades on large diffs. This is a default, not a wall.
+
+**Genuinely atomic and fine at any size:** a rename across many files, a regenerated asset, a
+pinned-version bump applied to every `package.json` script, a mechanical import-path migration.
+
+**Not atomic — split it:** a new feature plus an unrelated script change plus directory
+scaffolding. Those are three PRs. Split by concern, not by file count.
+
+**How Claude must behave:** before writing code for a task that will touch many files, enumerate
+the files first. If the count exceeds ~20 and the work spans unrelated concerns, surface that to
+the user _before implementing_ and propose 2–3 PR-sized chunks. If the user says "this is
+atomic, do it as one PR," proceed and note why in the PR description. If a task starts small but
+keeps growing, stop and re-plan rather than silently expanding scope. When asked "is this ready
+for a PR?", include the file count in the answer.
+
 ## Key Rules
 
 1. Every timed element needs `data-start`, `data-duration`, and `data-track-index`
