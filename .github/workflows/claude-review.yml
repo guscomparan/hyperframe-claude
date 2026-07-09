@@ -24,24 +24,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Run Claude Code review
         uses: anthropics/claude-code-action@v1
-        continue-on-error: true
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           show_full_output: true
           claude_args: |
             --model claude-sonnet-5
-            --max-turns 30
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --max-turns 40
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
             Please review this pull request against the HyperFrames project conventions. The PR
             branch is already checked out in the current working directory.
+
+            To obtain the diff, run `gh pr diff ${{ github.event.pull_request.number }}` as your
+            FIRST action. Do not run `git fetch` — it is not permitted and will fail. If you need
+            more context on a hunk, read the file directly rather than shelling out to git.
+
+            Budget your turns. Posting your findings is mandatory; running out of turns before
+            you comment is the single worst outcome. If you are past turn 30, stop investigating
+            and post what you have.
 
             Read CLAUDE.md from the repo root first — it defines all project conventions. Your
             review must be grounded in CLAUDE.md, not generic web best practices. HyperFrames
