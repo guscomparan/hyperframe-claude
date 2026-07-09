@@ -1,13 +1,14 @@
 # TikTok Studio — reusable editor
 
 One repo, many videos. Each video lives in its own `videos/<name>/` subfolder, so they never
-collide. Drop a recording in `inbox/`, edit it, preview it, export the master, upload, then
+collide. Drop a recording in `raw-inbox/`, edit it, preview it, export the master, upload, then
 delete it — no leftover files. Driven by the **`/tiktok-studio`** skill.
 
 ## Workflow
 
 ```bash
-# 1. Drop your recording into  inbox/   (e.g. inbox/IMG_2501.MOV)
+# 1. Drop your recording into  raw-inbox/   (e.g. raw-inbox/IMG_2501.MOV)
+#    (optional: phone-of-screen B-roll clips go in  screen-inbox/)
 
 # 2. Ingest it into its own subfolder + transcribe + scaffold config
 #    (transcribes in Spanish by default; use --lang <code> or --lang auto to change)

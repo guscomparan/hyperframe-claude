@@ -6,9 +6,11 @@ node_modules/
 .thumbnails/
 .waveform-cache/
 
-# Drop zone + per-video working folders (large / regenerated; finish.sh deletes them)
-inbox/*
-!inbox/.gitkeep
+# Drop zones + per-video working folders (large / regenerated; finish.sh deletes them)
+raw-inbox/*
+!raw-inbox/.gitkeep
+screen-inbox/*
+!screen-inbox/.gitkeep
 videos/*
 !videos/.gitkeep
 
@@ -28,3 +30,7 @@ assets/stickers/gustavo-avatar.png
 
 # HyperFrames working cache
 .hyperframes/
+
+# Python bytecode (build artifacts, never source)
+__pycache__/
+*.pyc

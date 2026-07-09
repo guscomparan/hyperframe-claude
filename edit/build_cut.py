@@ -11,7 +11,7 @@ Writes: videos/<name>/{edl,cut_words,mentions}.json   (always)
 Dry run (no --cut) prints stats so you can tune SEGS before the slow encode.
 See the tiktok-studio skill, references/cut-tuning.md.
 """
-import importlib.util, json, subprocess, sys, os
+import importlib.util, json, re, subprocess, sys, os
 
 if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
     raise SystemExit("usage: build_cut.py <name> [--cut]")
@@ -32,6 +32,9 @@ CUT_KILL = getattr(cfg, "CUT_KILL", [])
 # silence so a hard-onset word (e.g. "xAI" after a long pause) gets a clean lead-in and isn't
 # eaten by the 12ms fade-in. Keyed by the word's source start.
 IN_EXTEND = getattr(cfg, "IN_EXTEND", {})
+# Screen-recording B-roll: (first_word_start, last_word_start, "clip.mov") in SOURCE seconds.
+# Replaces the FACE VIDEO (not the voice) for that word span; clip audio is dropped here.
+SCREENS = getattr(cfg, "SCREENS", [])
 if not SEGS:
     raise SystemExit(f"videos/{NAME}/config.py: SEGS is empty — fill it from the transcript "
                      "(see the tiktok-studio skill, references/cut-tuning.md).")
@@ -56,8 +59,24 @@ PRE_PAD = getattr(cfg, "PRE_PAD", 0.10)
 POST_PAD = getattr(cfg, "POST_PAD", 0.15)
 MAX_GAP = getattr(cfg, "MAX_GAP", 0.50)              # internal pauses longer than this get compressed
 MAX_WORD_TAIL = getattr(cfg, "MAX_WORD_TAIL", 0.90)  # cap inflated final-word ends over trailing murmur
+# Source-starts of words MAX_WORD_TAIL would wrongly clip — genuinely long words (e.g. Spanish
+# "automáticamente") whose real end exceeds the cap, so the cap fabricates a gap and splits the
+# segment mid-word. Listed words keep their FULL transcript end. See references/cut-tuning.md.
+WORD_TAIL_FULL = getattr(cfg, "WORD_TAIL_FULL", [])
+
+# Tokens the creator SPELLS the punctuation of aloud — "skill.md" → "skill punto eme de",
+# "sappiai.com" → "punto com", "src/app" → "barra" — run much longer than a normal word, so the
+# MAX_WORD_TAIL cap would chop the spoken suffix (and the fabricated gap then splits the segment
+# mid-word). Auto-exempt any token with INTERNAL punctuation (a "." or "/" with a word char on
+# BOTH sides). A trailing "." (sentence end, "Claude.") or an ellipsis ("herramientas...") has no
+# word char after the mark, so it is NOT matched and still gets the normal cap.
+SPELLED_PUNCT = re.compile(r"\w[./]\w")
 
 def eff_end(w):
+    if any(abs(w["start"] - s) < 0.05 for s in WORD_TAIL_FULL):
+        return w["end"]
+    if SPELLED_PUNCT.search(w["text"]):
+        return w["end"]
     return min(w["end"], w["start"] + MAX_WORD_TAIL)
 
 def apply_kills(intervals, kills):
@@ -155,6 +174,113 @@ if flagged:
     for g, a, b, at in flagged[:8]:
         print(f"       {g:.2f}s at cut t={at:.1f}s  …{a!r} | {b!r}…")
 
+# --- DROPPED-FINAL-WORD AUDIT — a SEG's last_word_start that lands on the SECOND-to-last word ---
+# A SEG is (first_word_start, LAST_word_start). If the word right AFTER the chosen last word
+# continues the same phrase (gap < MAX_GAP), that word is SILENTLY DROPPED (e.g. ending a SEG on
+# "que" drops "aprendió"; on "lo" drops "ejecute"). Flag it so the SEG end can be pushed to the
+# real final word's start. (A large gap after the last word is correct — that's the phrase ending.)
+sidx = {id(w): i for i, w in enumerate(words)}
+dropped = []
+for first, last in SEGS:
+    w_out = word_at(last)
+    j = sidx[id(w_out)]
+    if j + 1 < len(words):
+        nxt = words[j + 1]
+        gap = nxt["start"] - w_out["end"]
+        if gap < MAX_GAP:
+            dropped.append((last, w_out["text"], nxt["text"], nxt["start"], gap))
+print(f"[{NAME}] dropped-word audit: {len(dropped)} SEG end(s) likely truncating a continuing phrase")
+if dropped:
+    print(f"[{NAME}] ⚠ LIKELY DROPPED WORD(S) — push the SEG's last_word_start to the NEXT word:")
+    for last, a, b, ns, gap in dropped:
+        print(f"       SEG last={last:.2f} ends on {a!r} but {b!r}@{ns:.2f} follows (gap {gap:.2f}s) — extend to {ns:.2f}")
+
+# --- BOUNDARY-CLIP AUDIT — voiced word-endings chopped by the MAX_WORD_TAIL cap ----------------
+# The silence + RMS audits catch SILENCE; this catches the OPPOSITE and equally-bad failure: a
+# boundary word whose VOICED tail is cut off ("you cut my voice"). The 0.60 cap can fabricate a
+# gap on a genuinely-long word (e.g. "gubernamentales", "seleccionados", "justificación"), which
+# both clips its final syllables AND splits it mid-phrase. Decode the SOURCE audio once and, for
+# each kept segment's last word, compare its measured voiced end to the cut out-point; a voiced
+# run past the cut = a clipped word. Fix by adding the flagged src word-starts to WORD_TAIL_FULL.
+try:
+    import struct as _struct, math as _math
+    _raw = subprocess.run([FFMPEG, "-v", "error", "-i", SRC, "-ac", "1", "-ar", "16000",
+                           "-f", "f32le", "-"], capture_output=True).stdout
+    _s = _struct.unpack("<%df" % (len(_raw) // 4), _raw)
+    _env = [_math.sqrt(sum(v * v for v in _s[i:i + 160]) / 160) for i in range(0, len(_s) - 160, 160)]
+    def _emax(a, b):
+        ka, kb = max(0, int(a / 0.01)), min(len(_env), int(b / 0.01))
+        return max(_env[ka:kb]) if kb > ka else 0.0
+    _clips = []
+    for _tin, _tout in edl:
+        _c = [w for w in words if _tin - 0.02 <= w["start"] < _tout - 0.005]
+        if not _c:
+            continue
+        _bw = _c[-1]
+        _nx = min((w for w in words if w["start"] > _bw["start"] + 0.001),
+                  key=lambda x: x["start"], default=None)
+        _hi = min(_bw["end"] + 0.10, (_nx["start"] - 0.02 if _nx else _bw["end"] + 0.10))
+        _pk = _emax(_bw["start"], _hi) or 1e-9
+        _thr = max(0.16 * _pk, 0.03)
+        _ve, _k = _bw["start"], int(_bw["start"] / 0.01)
+        while _k * 0.01 <= _hi:
+            if _k < len(_env) and _env[_k] > _thr:
+                _ve = _k * 0.01
+            _k += 1
+        _ms = int(max(0, _ve - _tout) * 1000)
+        if _ms >= 60:
+            _clips.append((round(_bw["start"], 2), _bw["text"], _ms))
+    print(f"[{NAME}] boundary-clip audit: {len(_clips)} boundary word(s) clipped mid-voice")
+    if _clips:
+        print(f"[{NAME}] ⚠ VOICE CLIPPED — add these src word-starts to WORD_TAIL_FULL in config.py:")
+        for _st, _tx, _ms in _clips:
+            print(f"       {_tx!r} @{_st} — voiced ~{_ms}ms past the cut")
+        print(f"[{NAME}]   WORD_TAIL_FULL += {[c[0] for c in _clips]}")
+except Exception as _e:
+    print(f"[{NAME}] boundary-clip audit skipped ({type(_e).__name__}: {_e})")
+
+# ---- screen-recording B-roll: remap (first,last) source words -> cut-timeline window ----
+def cut_span(src_first, src_last):
+    a = min(cut_words, key=lambda w: abs(w["src_start"] - src_first))
+    b = min(cut_words, key=lambda w: abs(w["src_start"] - src_last))
+    if abs(a["src_start"] - src_first) > 0.40 or abs(b["src_start"] - src_last) > 0.40:
+        raise SystemExit(f"SCREENS span ({src_first},{src_last}) is not inside any kept segment")
+    return a["start"], b["end"]
+
+screens_meta = []
+for src_first, src_last, fname in SCREENS:
+    cs, ce = cut_span(src_first, src_last)
+    if ce <= cs:
+        raise SystemExit(f"SCREENS clip {fname}: window end {ce:.2f} <= start {cs:.2f}")
+    sid = os.path.splitext(os.path.basename(fname))[0]
+    screens_meta.append({"id": sid, "file": fname, "start": round(cs, 3),
+                         "end": round(ce, 3), "dur": round(ce - cs, 3)})
+json.dump(screens_meta, open(os.path.join(BASE, "screens.json"), "w"), ensure_ascii=False, indent=1)
+
+# ---- "comenta la palabra X" callout: auto-detect (synced to the spoken trigger), config can override ----
+def core(t):
+    return re.sub(r"[^0-9A-Za-zÁÉÍÓÚÑáéíóúñ]", "", t.lower())
+callout = None
+for i, w in enumerate(cut_words):
+    if core(w["text"]).startswith("coment"):                 # comenta / comentá / comenten ...
+        for j in range(i + 1, min(i + 6, len(cut_words))):
+            if core(cut_words[j]["text"]) == "palabra" and j + 1 < len(cut_words):
+                word = re.sub(r"^[^0-9A-Za-zÁÉÍÓÚÑáéíóúñ]+|[^0-9A-Za-zÁÉÍÓÚÑáéíóúñ]+$", "",
+                              cut_words[j + 1]["text"])
+                callout = {"word": word.upper(), "time": round(w["start"], 3)}
+                break
+        if callout:
+            break
+CW, CA = getattr(cfg, "CALLOUT_WORD", None), getattr(cfg, "CALLOUT_AT", None)
+if CW:
+    t = CA if CA is not None else (callout["time"] if callout else max(total - 6, 0))
+    callout = {"word": str(CW).upper(), "time": round(t, 3)}
+elif CA is not None and callout:
+    callout["time"] = round(CA, 3)
+json.dump(callout, open(os.path.join(BASE, "callout.json"), "w"), ensure_ascii=False, indent=1)
+print(f"[{NAME}] {len(screens_meta)} screen overlay(s), "
+      f"callout {callout['word']+'@'+format(callout['time'],'.1f')+'s' if callout else 'none'}")
+
 if "--cut" not in sys.argv:
     sys.exit(0)
 
@@ -186,11 +312,43 @@ if "zscale" not in subprocess.run([FFMPEG, "-hide_banner", "-filters"], capture_
                      "(see the tiktok-studio skill, references/color-and-export.md).")
 cmd = [FFMPEG, "-y", "-i", SRC, "-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "[ac]",
        "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
+       # Dense GOP (keyframe every 1s). The HyperFrames renderer seeks per-frame; libx264's default
+       # ~10s keyframe interval makes parallel capture time out and fall back to a ~4x-slower path.
+       "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
        "-c:a", "aac", "-b:a", "192k", OUT]
 print(f"[{NAME}] cutting (HLG->SDR tone-map) -> {OUT} ...")
 subprocess.run(cmd, check=True, capture_output=True)
 print("wrote", OUT)
+
+# ---- screen-recording clips: tone-map (only if HDR) + fit 4K frame + DROP AUDIO ----
+# Output is muted SDR Rec.709 (object-fit:contain over black in the composition). The clip plays
+# from its start for the window length (build_comp sets data-duration); a clip SHORTER than its
+# window would freeze/blank at the tail — warn so it can be re-recorded or the SCREENS span tightened.
+for sc in screens_meta:
+    rawp = os.path.join(BASE, "screens", "raw", sc["file"])
+    if not os.path.exists(rawp):
+        raise SystemExit(f"screen clip missing: {rawp} — drop it in screen-inbox/ before edit/new.sh, "
+                         f"or place it directly in videos/{NAME}/screens/raw/.")
+    outp = os.path.join(BASE, "screens", sc["id"] + ".mp4")
+    trc = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=color_transfer", "-of", "default=nk=1:nw=1", rawp],
+                         capture_output=True, text=True).stdout.strip()
+    is_hdr = trc in ("arib-std-b67", "smpte2084")            # HLG / PQ
+    clen = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                 "-of", "csv=p=0", rawp], capture_output=True, text=True).stdout or 0)
+    if clen and clen < sc["dur"] - 0.1:
+        print(f"[{NAME}] ⚠ screen clip {sc['file']} is {clen:.1f}s but its window is {sc['dur']:.1f}s "
+              f"— it will freeze/blank at the end; re-record longer or tighten the SCREENS span.")
+    vf = (TONEMAP + ",") if is_hdr else ""
+    vf += "scale=2160:3840:force_original_aspect_ratio=decrease:flags=lanczos,fps=60"
+    scmd = [FFMPEG, "-y", "-i", rawp, "-vf", vf, "-an",
+            "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
+            "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",  # dense GOP for seek-friendly render
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", outp]
+    print(f"[{NAME}] screen clip {sc['file']} ({'HDR' if is_hdr else 'SDR'}) -> {outp} "
+          f"[{sc['start']:.1f}-{sc['end']:.1f}s window]")
+    subprocess.run(scmd, check=True, capture_output=True)
 
 # --- RMS SILENCE AUDIT (catches dead air the word-gap audit can't see) -----------------------
 # The word-gap audit trusts transcript timestamps, but Scribe often tags a word's START well

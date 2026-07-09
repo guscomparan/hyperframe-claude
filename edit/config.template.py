@@ -1,9 +1,9 @@
 # Per-video edit config — fill from THIS video's transcript.
 # See the tiktok-studio skill: references/cut-tuning.md + references/sticker-pipeline.md.
 
-TITLE = "TÍTULO DEL VIDEO"   # glass title card text (also editable at render via --variables)
+TITLE = "TÍTULO DEL VIDEO"   # glass title card text — LEAVE as a working default; confirmed LAST, never a gate (editable at render via --variables)
 ACCENT = "#487d00"           # karaoke highlight block color (square block behind the active word)
-FOLLOW_HANDLE = "@tuusuario"  # your @handle for the SÍGUEME / follow CTA scene
+FOLLOW_HANDLE = "@tuusuario"  # your @handle for the SÍGUEME / follow CTA scene — LEAVE default; confirmed LAST with the title, never a gate
 # FOLLOW_AVATAR = "assets/stickers/gustavo-avatar.png"  # swap in your own avatar (regen from your photo)
 FOLLOW_AVATAR_RIGHT = False   # True = avatar circle on the right side (handle+button stay centered)
 
@@ -39,6 +39,22 @@ SEGS = [
 MENTIONS = [
     # (3.11, "anthropic"),
 ]
+
+# Screen-recording B-roll. Each entry replaces the FACE VIDEO (NOT the voice) for the span of
+# spoken words [first_word_start, last_word_start] (SOURCE seconds, like SEGS) — used where
+# Gustavo reads off his Mac instead of looking at the camera. Drop the clips in screen-inbox/
+# (new.sh ingests them to videos/<name>/screens/raw/); build_cut tone-maps + MUTES each one and
+# remaps the window to the cut timeline. Captions + stickers are auto-hidden during the window;
+# the title and music keep playing. The clip is trimmed to the window length.
+SCREENS = [
+    # (42.10, 55.30, "claude-demo.mov"),
+]
+
+# "comenta la palabra X" end callout — a chip showing «X» in the title band (never over the face),
+# synced to when it's spoken. AUTO-DETECTED from the transcript by default; set these only to
+# override (e.g. detection missed, or you want a different word/time).
+# CALLOUT_WORD = "CLAUDE"   # the word to show (auto-detected if unset)
+# CALLOUT_AT   = 92.4       # cut-timeline seconds to show it (auto = when "comenta" is spoken)
 
 # Caption text fixes for residual transcription mishears in KEPT blocks (matches audio):
 CAPTION_FIXES = {
