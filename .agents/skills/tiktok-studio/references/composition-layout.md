@@ -115,7 +115,8 @@ clip is shorter than its window (it would freeze/blank at the tail).
 Auto-detected by `build_cut.py` (scan `cut_words` for `coment…` then `palabra` → next word; synced
 to the `comenta` start) → `callout.json` `{word, time}`; `CALLOUT_WORD`/`CALLOUT_AT` in config.py
 override. A clip in the **title band**, bottom-aligned so it never reaches the face. Style: a
-**distinct monospace "typewriter" font** (JetBrains Mono, loaded via a Google Fonts `<link>`;
+**distinct monospace "typewriter" font** (JetBrains Mono, embedded locally via `@font-face` from the
+committed `assets/fonts/JetBrainsMono-Bold.ttf` — no network fetch in the sandboxed renderer;
 falls back to `monospace`) on the **same dark liquid-glass box as the title** (NOT the caption
 accent-block style) — deliberately different from captions/title so the "comment this word" CTA
 reads as its own element:
