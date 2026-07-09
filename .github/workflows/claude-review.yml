@@ -1,0 +1,106 @@
+name: Claude PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore:
+      - 'assets/**'
+      - 'music/**'
+      - 'README.md'
+      - 'package-lock.json'
+      - '.index.scaffold.bak'
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code review
+        uses: anthropics/claude-code-action@v1
+        continue-on-error: true
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          show_full_output: true
+          claude_args: |
+            --model claude-sonnet-5
+            --max-turns 30
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Please review this pull request against the HyperFrames project conventions. The PR
+            branch is already checked out in the current working directory.
+
+            Read CLAUDE.md from the repo root first — it defines all project conventions. Your
+            review must be grounded in CLAUDE.md, not generic web best practices. HyperFrames
+            compositions are rendered frame-by-frame by a headless browser, so rules that look
+            cosmetic are usually load-bearing. Do not read skill files unless a specific diff
+            hunk forces you to; conserve turns.
+
+            Check the diff for violations of these ten hard rules:
+
+            1. Timing attributes — every timed element must carry `data-start`, `data-duration`,
+               and `data-track-index`. Flag any element that has one or two of the three but not
+               all three, and any timed element missing them entirely.
+            2. Clip class — any element with timing attributes MUST also have `class="clip"`.
+               The framework keys visibility control off this class; without it the element is
+               always visible and the render is wrong.
+            3. Timeline registration — GSAP timelines must be created with `{ paused: true }` and
+               registered on `window.__timelines["<composition-id>"]`. Flag any `gsap.timeline()`
+               that autoplays (no `paused: true`), or any timeline created but never registered.
+               Same for anime.js (`window.__hfAnime`), Lottie (`window.__hfLottie`).
+            4. Determinism — the renderer must produce identical frames on every run. Flag any of:
+                 - `Date.now()`, `new Date()`, `performance.now()` used to drive animation
+                 - `Math.random()` anywhere in composition code
+                 - `fetch()`, `XMLHttpRequest`, or any network call at composition runtime
+                 - remote asset URLs (CDN `<script src="https://...">`, remote images/fonts)
+                   in a composition — assets must be local and committed
+               Seeded/pure-function pseudo-randomness computed from a constant is acceptable.
+            5. Video and audio — `<video>` elements must be `muted`. Audio must ride on a separate
+               `<audio>` element, never on the video track. Flag an unmuted `<video>`, or a
+               `<video>` whose audio is expected to play.
+            6. Sub-compositions — `data-composition-src` must point at a file that actually exists
+               in the repo. Flag a reference to a path that is not present in the tree, and flag
+               relative paths that escape the project root.
+            7. Skill coherence — skills are the source of truth in `.agents/skills/<name>/`;
+               `.claude/skills` is a symlink to it. Flag any PR that (a) commits files under
+               `.claude/skills/` as real files rather than through the symlink, (b) changes a
+               skill's documented default, gotcha, or workflow in one place but leaves a
+               contradicting statement in another skill or in CLAUDE.md, or (c) changes how a
+               skill behaves without updating its `SKILL.md`.
+            8. Lint gate — `npm run check` (lint + validate + inspect) must pass. You are not
+               running it, but flag diff hunks that would obviously fail it: malformed
+               `data-*` values (non-numeric `data-start`), duplicate composition ids, elements
+               positioned outside the canvas, `data-duration` of 0 or negative.
+            9. Secrets and config — no API keys, tokens, or credentials in tracked files.
+               `.env` is gitignored and must stay that way. `edit/config.template.py` is a
+               template: flag any real value (API key, absolute path with a username, personal
+               email) committed into it. Flag any new file that would defeat the `.gitignore`
+               rules for `inbox/`, `videos/`, `*.mp4`, `*.mov`, `.thumbnails/`.
+            10. Pinned toolchain — `package.json` pins `hyperframes@<version>` in all four
+                scripts (`dev`, `check`, `render`, `publish`). If a PR bumps the version, it must
+                bump it in every script. Flag a partial bump, and flag any script that drops the
+                pin (e.g. `npx hyperframes` with no version).
+
+            Also flag committed binaries: any `.mp4`, `.mov`, `.png` render output, or file over
+            ~2 MB added to the tree. Those belong in the ignored working directories.
+
+            Use `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`)
+            for line-specific findings. Use `gh pr comment` for the top-level summary — one
+            short comment saying "No issues found against the ten rules" when the PR is clean,
+            or a brief wrap-up otherwise.
+
+            Only post GitHub comments — don't submit review text as messages back. Do not post
+            per-file "looks good" comments. You are NOT permitted to approve the PR.
