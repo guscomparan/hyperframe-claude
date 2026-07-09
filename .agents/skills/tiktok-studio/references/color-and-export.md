@@ -51,31 +51,34 @@ ffprobe -v error -select_streams v:0 -show_entries \
    automatically (no `--sdr` needed).
 3. **Deliver Rec.709 (1-1-1), 2-pass H.264**, matching the user's Final Cut spec:
    - MP4 ("Computer"), `+faststart`; H.264 **High**, **2-pass** ("Multi-pass / Better");
-     **2160×3840 (4K vertical)**; 8-bit `yuv420p`
+     **1080×1920 (2K vertical) by default** (4K = 2160×3840 is opt-in); 8-bit `yuv420p`
    - Color: `colorprim=bt709:transfer=bt709:colormatrix=bt709`, `color_range tv` (resolution is
-     orthogonal to color — the tone-map runs identically at 4K)
-   - **4K60**: `build_cut.py` scales the cut to 2160×3840; `export.sh` renders the 1080×1920
-     composition at 2× DPR via `--resolution portrait-4k`. Audio **AAC 48 kHz stereo**
+     orthogonal to color — the tone-map runs identically at any resolution)
+   - **2K60 (default)**: `export.sh` renders the 1080×1920 composition at 1× DPR via
+     `--resolution portrait` — ~4× fewer pixels than 4K, so it renders **~4× faster** (4K was too
+     slow). The 4K cut downscales cleanly to 1080×1920. Audio **AAC 48 kHz stereo**. For a true
+     4K60 master pass `4k` (`edit/export.sh <name> "" 4k`): `--resolution portrait-4k` at 2× DPR.
 
 One correctly-tone-mapped Rec.709 file is the universal master for **YouTube, TikTok,
 Instagram, Facebook**.
 
 ## One-command export
 
-`edit/export.sh [name] [bitrate]` renders the (already-SDR) cut at 4K60 (`--resolution
-portrait-4k`), then 2-pass-encodes the Rec.709 master and prints the tags. Default bitrate `40M`
-(4K60 needs it; 16M looked mushy).
+`edit/export.sh [name] [bitrate] [2k|4k]` renders the (already-SDR) cut at **2K60 by default**
+(`--resolution portrait`, ~4× faster than 4K), then 2-pass-encodes the Rec.709 master and prints
+the tags. Default bitrate `16M` at 2K (`40M` if you opt into `4k`).
 
 ```bash
-edit/export.sh                 # -> renders/distillation-tiktok_REC709.mp4
-edit/export.sh my-video 10M
+edit/export.sh                 # -> 2K60 (1080x1920) master, ~16M
+edit/export.sh my-video "" 4k  # -> opt back into 4K60 (2160x3840), ~40M (slow)
+edit/export.sh my-video 10M    # -> 2K60 at a custom bitrate
 ```
 
 ## QC (mandatory)
 
-- `ffprobe` the master: **`width=2160 height=3840`**, `color_primaries/transfer/space=bt709`,
-  `pix_fmt=yuv420p`, `r_frame_rate=60/1`, audio `aac/48000/2`, no mastering-display/CLL/Dolby
-  side-data.
+- `ffprobe` the master: **`width=1080 height=1920`** (or `2160×3840` if you exported `4k`),
+  `color_primaries/transfer/space=bt709`, `pix_fmt=yuv420p`, `r_frame_rate=60/1`, audio
+  `aac/48000/2`, no mastering-display/CLL/Dolby side-data.
 - Extract frames and **look**: skin natural, greens vivid, window highlights controlled —
   **not dark/shadowed, not flat/gray**. Compare against how the HDR source looks tone-mapped by
   QuickTime (that OS tone-map is the target appearance).

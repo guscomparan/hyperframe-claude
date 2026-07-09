@@ -49,6 +49,32 @@ aspect in `stk_geom`) and add `object-fit: contain` to the `.stk` rule. Do not r
 `file://` browser screenshots don't run the HyperFrames player (clips stay hidden → black), so
 the only reliable check is a real `hyperframes render` frame.
 
+## Lint targets the ROOT index.html — it does NOT validate the per-video comp
+
+`npm run check` / `hyperframes lint` lint the **project-root `index.html`**, which in this
+per-video architecture is just the scaffold placeholder — so it passes with 0 errors WITHOUT
+ever looking at `videos/<name>/index.html`. And linting the subfolder directly
+(`hyperframes lint videos/<name>`) reports **false** `audio_src_not_found` / 404s, because the
+composition references assets **root-relative** (`videos/<name>/cut.mp4`, `music/…`,
+`assets/sfx/…`) and the linter resolves them *under* the subfolder. Don't chase those 404s.
+The authoritative per-video QC is: `hyperframes inspect videos/<name>` (layout — this one IS
+meaningful), then `export.sh` (renders `-c videos/<name>/index.html` from the repo root, so the
+root-relative paths resolve) + ffmpeg frame extraction. Confirm assets exist root-relative with a
+quick `[ -f path ]` loop instead.
+
+## Sticker spacing is a CUT-time property, not a source-time one
+
+The ≥5 s sticker gap (Hard Rule 9) must hold in the **cut timeline**, not in source seconds.
+MENTIONS that look well-spread in SOURCE (e.g. 11 s and 17 s apart) routinely collapse below 5 s
+after the cut, because removed retakes/silence compress the gaps — a hard retake-join places the
+last word of one take adjacent to the first word of the next, so two stickers bracketing that
+join end up ~3 s apart. Trust `build_comp.py`'s sticker audit (it computes cut-time positions),
+not your source-second mental math. Fixes: re-anchor a sticker onto a **later word in the same
+spoken line** (buys cut-time gap without losing the beat), or **drop a conceptually-redundant
+sticker** when two adjacent ones illustrate the same idea (e.g. an "agent reasons" sticker right
+before an "AI thinks / code acts" sticker). NB the audit prints cut-time t-values — a flag at
+"t=6.3s & t=9.6s" is post-cut, even though those mentions were 11 s apart in source.
+
 ## Kie result/CDN 403s
 
 Send `User-Agent: Mozilla/5.0` on all Kie API calls and `curl -A "Mozilla/5.0"` for downloads.

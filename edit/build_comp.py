@@ -15,6 +15,15 @@ words = json.load(open(os.path.join(BASE, "cut_words.json")))
 mentions = json.load(open(os.path.join(BASE, "mentions.json")))
 TOTAL = json.load(open(os.path.join(BASE, "edl.json")))["total"]
 
+def _load(fn, default):
+    p = os.path.join(BASE, fn)
+    return json.load(open(p)) if os.path.exists(p) else default
+# Screen-recording B-roll windows (replace face VIDEO, keep voice) + the "comenta la palabra X"
+# callout — both produced by build_cut.py.
+SCREENS_META = _load("screens.json", [])
+CALLOUT = _load("callout.json", None)
+screen_ivals = [(s["start"], s["end"]) for s in SCREENS_META]
+
 # per-video config (title + accent); sensible defaults if absent
 spec = importlib.util.spec_from_file_location("cfg", os.path.join(BASE, "config.py"))
 cfg = importlib.util.module_from_spec(spec); spec.loader.exec_module(cfg)
@@ -52,14 +61,25 @@ try:
 except Exception:
     CHIN = 1120
 
-# ---- sticker events: pop on mention, truncate before the next mention ----
+# ---- sticker events: pop on mention, truncate before the next mention so consecutive pops
+# (incl. tight ENUMERATIONS, e.g. "Claude o ChatGPT") never overlap on their shared track OR
+# stack centered on screen. The old 0.6s floor forced overlap when the next pop was <0.66s away;
+# instead end each pop just before the next one starts, with a short 0.25s floor so an enum still flashes.
 stickers = []
 for i, m in enumerate(mentions):
     start = max(m["time"] - 0.12, 0)
-    dur = 2.8
-    if i + 1 < len(mentions):
-        dur = min(dur, max(mentions[i + 1]["time"] - 0.12 - start - 0.06, 0.6))
-    stickers.append({"brand": m["brand"], "start": round(start, 3), "dur": round(dur, 3)})
+    room = (max(mentions[i + 1]["time"] - 0.12, 0) - start) if i + 1 < len(mentions) else 1e9
+    dur = min(2.8, max(room - 0.06, 0.25))
+    stickers.append({"brand": m["brand"], "start": round(start, 3), "dur": round(dur, 3),
+                     "room": round(room, 3)})
+
+# Stickers must not appear over a screen-recording overlay — drop any that fall in a screen window.
+screen_dropped = 0
+if screen_ivals:
+    _kept = [s for s in stickers
+             if not any(s["start"] < b and (s["start"] + s["dur"]) > a for a, b in screen_ivals)]
+    screen_dropped = len(stickers) - len(_kept)
+    stickers = _kept
 
 # ---- follow/CTA scene: house format ALWAYS ends on it. Auto-append a "follow" card over the
 # last few seconds unless config already placed one via a (src, "follow") mention. (Without this
@@ -69,7 +89,7 @@ if not any(s["brand"] == "follow" for s in stickers):
     f_start = max(TOTAL - FOLLOW_DUR,
                   (stickers[-1]["start"] + stickers[-1]["dur"] + 0.1) if stickers else 0.0)
     stickers.append({"brand": "follow", "start": round(f_start, 3),
-                     "dur": round(max(TOTAL - f_start, 0.6), 3)})
+                     "dur": round(max(TOTAL - f_start, 0.6), 3), "room": 1e9})
 
 # ---- sticker spread audit (Hard Rule 9): at most STICKER_MAX, >= STICKER_MIN_GAP apart ----
 # The min-gap is WAIVED for enumerations — back-to-back stickers tighter than STICKER_ENUM_GAP
@@ -92,14 +112,15 @@ for a, b in zip(content_stk, content_stk[1:]):
             f"(t={b['start']:.1f}s) is <{STICKER_MIN_GAP:.0f}s and not a tight enumeration "
             f"(<{STICKER_ENUM_GAP:.0f}s) — spread them out, or confirm it's an intentional list.")
 
-# sticker on-screen windows (with small guard) — captions must not coexist with these
+# on-screen windows captions must not coexist with: stickers AND screen-recording overlays.
 GUARD = 0.05
 sticker_ivals = [(s["start"] - GUARD, s["start"] + s["dur"] + GUARD) for s in stickers]
+blocked_ivals = sticker_ivals + [(a - GUARD, b + GUARD) for a, b in screen_ivals]
 
 def free_window(gs, ge):
-    """Largest caption window inside [gs,ge] not covered by any sticker; None if too short."""
+    """Largest caption window inside [gs,ge] not covered by a sticker or screen overlay; None if too short."""
     s, e = gs, ge
-    for vs, ve in sticker_ivals:
+    for vs, ve in blocked_ivals:
         if ve <= s or vs >= e:
             continue
         if vs <= s and ve >= e:
@@ -179,10 +200,43 @@ def sticker_html(i, s):
 
 sticker_imgs = "\n".join(sticker_html(i, s) for i, s in enumerate(stickers))
 
+# pop-click SFX: cap each to the room before the next pop so back-to-back enum clicks don't overlap on track 5.
 sfx_audio = "\n".join(
     f'      <audio class="clip" id="sfx-{i}" src="assets/sfx/pop-click.mp3" '
-    f'data-start="{s["start"]}" data-duration="0.55" data-track-index="5" data-volume="0.6"></audio>'
+    f'data-start="{s["start"]}" data-duration="{round(min(0.55, max(s.get("room", 1e9) - 0.02, 0.12)), 3)}" '
+    f'data-track-index="5" data-volume="0.6"></audio>'
     for i, s in enumerate(stickers))
+
+# Screen-recording overlays: full-frame muted video over the face for the window (voice continues
+# underneath via #base-audio). object-fit:contain over a black element bg so the face is occluded.
+screen_vids = "\n".join(
+    f'      <video class="clip scr" id="scr-{i}" src="videos/{NAME}/screens/{s["id"]}.mp4" '
+    f'data-start="{s["start"]}" data-duration="{s["dur"]}" data-track-index="2" muted playsinline></video>'
+    for i, s in enumerate(SCREENS_META))
+
+# "comenta la palabra X" callout chip — lives in the title band (never over the face), shown from
+# when it's spoken to the end of the video.
+# Typewriter timing (MUST match the JS below): letters start TYPE_LEAD after the callout time and
+# reveal one every TYPE_STEP. The chalk-writing SFX is synced to that exact span (starts with the
+# first letter, ends just after the last).
+TYPE_LEAD, TYPE_STEP = 0.22, 0.085
+callout_html = callout_sfx = ""
+if CALLOUT:
+    c_dur = round(max(TOTAL - CALLOUT["time"], 0.6), 3)
+    callout_html = (
+        f'      <div class="clip" id="callout" data-start="{CALLOUT["time"]}" '
+        f'data-duration="{c_dur}" data-track-index="8">\n'
+        f'        <span class="callout-chip"></span>\n'
+        f'      </div>')
+    # chalk-on-chalkboard writing SFX, synced to the letters being typed (own track 9 so it never
+    # overlaps the callout clip on track 8). writing-blackboard.mp3 is a continuous ~5s recording;
+    # data-duration clips it to the typing length so it stops exactly when the word finishes writing.
+    n = len(CALLOUT["word"])
+    type_start = round(CALLOUT["time"] + TYPE_LEAD, 3)
+    type_dur = round((n - 1) * TYPE_STEP + 0.10, 3)   # first→last letter + a short tail
+    callout_sfx = (
+        f'      <audio class="clip" id="sfx-callout" src="assets/sfx/writing-blackboard.mp3" '
+        f'data-start="{type_start}" data-duration="{type_dur}" data-track-index="9" data-volume="0.6"></audio>')
 
 HTML = """<!DOCTYPE html>
 <html lang="es" data-composition-variables='[{"id":"title","type":"string","label":"Título","default":"__TITLE__"},{"id":"accent","type":"color","label":"Color de resaltado","default":"__ACCENT__"}]'>
@@ -191,6 +245,12 @@ HTML = """<!DOCTYPE html>
     <meta name="viewport" content="width=1080, height=1920" />
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
     <style>
+      /* Callout typewriter font — captured LOCALLY (offline-safe; a Google Fonts <link> fails in
+         sandboxed/offline renders). Shared across videos. */
+      @font-face {
+        font-family: "JetBrains Mono"; font-weight: 700; font-style: normal; font-display: block;
+        src: url("assets/fonts/JetBrainsMono-Bold.ttf") format("truetype");
+      }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
       #main {
@@ -199,6 +259,13 @@ HTML = """<!DOCTYPE html>
       }
       #intro-wrap { position: absolute; inset: 0; transform-origin: 50% 50%; }
       #base-video { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      /* screen-recording overlay: full-frame, occludes the face for its window; title (z7) stays
+         on top, captions/stickers are suppressed in the window. Black bg letterboxes the (often
+         landscape) screen content via object-fit:contain. */
+      .scr {
+        position: absolute; inset: 0; width: 1080px; height: 1920px;
+        object-fit: contain; background: #000; z-index: 6;
+      }
       .stk {
         position: absolute; left: 50%; object-fit: contain;
         /* grow from the BOTTOM so the back.out pop overshoot never extends the top edge upward
@@ -251,6 +318,29 @@ HTML = """<!DOCTYPE html>
         box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
         text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
       }
+      /* "comenta la palabra X" callout: bottom of the title band (between title and head, never
+         on the face). DISTINCT monospace "typewriter" font + the same dark liquid-glass box as the
+         title, fit to the word; types in char-by-char, holds to read, then fades out (JS-driven). */
+      #callout {
+        position: absolute; top: 0; left: 0; right: 0; height: __HAIRLINE__px; z-index: 8;
+        display: flex; align-items: flex-end; justify-content: center;
+        padding: 0 70px 10px; pointer-events: none;
+      }
+      #callout .callout-chip {
+        display: inline-block;
+        font-family: "JetBrains Mono", ui-monospace, "Courier New", monospace;
+        font-weight: 700; font-size: 40px; letter-spacing: 1px;
+        text-transform: uppercase; color: #ffffff;
+        background: rgba(3, 4, 7, 0.46);
+        border: 1.5px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(18px) saturate(125%);
+        -webkit-backdrop-filter: blur(18px) saturate(125%);
+        box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+        padding: 10px 24px; border-radius: 0; transform-origin: 50% 100%;
+      }
+      #callout .callout-chip .cguard { opacity: 0.6; }
+      #callout .callout-chip .cchar { display: inline-block; }
       /* captions: chest zone (same place as stickers); centered at y~1400 */
       #captions {
         position: absolute; left: 0; right: 0; top: 1180px; height: 440px; z-index: 6;
@@ -284,9 +374,12 @@ HTML = """<!DOCTYPE html>
 __MUSIC_AUDIO__
       <audio id="sfx-camera" class="clip" src="assets/sfx/camera.mp3" data-start="0.05" data-duration="0.35" data-track-index="7" data-volume="0.7"></audio>
 __SFX_AUDIO__
+__SCREEN_VIDS__
 __STICKER_IMGS__
       <div id="captions" class="clip" data-start="0" data-duration="__TOTAL__" data-track-index="3"></div>
       <div id="title-card" class="clip" data-start="0" data-duration="__TOTAL__" data-track-index="4"><span class="card" id="title-text"></span></div>
+__CALLOUT_HTML__
+__CALLOUT_SFX__
 
       <script>
         var GROUPS = __GROUPS_JSON__;
@@ -352,6 +445,40 @@ __STICKER_IMGS__
         // Title entrance
         tl.fromTo("#title-card .card", { y: -60, opacity: 0 },
           { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 0.15);
+
+        // Hide the title while a screen-recording occupies the frame; bring it back (smoothly)
+        // once each screen video finishes.
+        var SCREEN_IVALS = __SCREENS_JSON__;
+        SCREEN_IVALS.forEach(function (s) {
+          tl.to("#title-card .card", { opacity: 0, y: -28, duration: 0.35, ease: "power2.in" }, s[0]);
+          tl.to("#title-card .card", { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, s[1]);
+        });
+
+        // "comenta la palabra X" callout: glass chip in a DISTINCT mono font that TYPES in
+        // char-by-char, holds long enough to read, then fades out smoothly (built in JS).
+        var CALLOUT = __CALLOUT_JSON__;
+        if (CALLOUT) {
+          var chip = document.querySelector("#callout .callout-chip");
+          var og = document.createElement("span"); og.className = "cguard"; og.textContent = "«";
+          chip.appendChild(og);
+          var cchars = [];
+          CALLOUT.word.split("").forEach(function (ch) {
+            var sp = document.createElement("span"); sp.className = "cchar";
+            sp.textContent = ch; sp.style.opacity = 0; chip.appendChild(sp); cchars.push(sp);
+          });
+          var cgc = document.createElement("span"); cgc.className = "cguard"; cgc.textContent = "»";
+          chip.appendChild(cgc);
+          var t0 = CALLOUT.time;
+          // smooth entrance of the glass box (guards visible, letters still hidden)
+          tl.fromTo("#callout .callout-chip", { scale: 0.6, opacity: 0, y: -12 },
+            { scale: 1, opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.5)" }, t0);
+          // typewriter: reveal letters left-to-right
+          tl.to(cchars, { opacity: 1, duration: 0.01, stagger: 0.085, ease: "none" }, t0 + 0.22);
+          // hold to read, then fade out smoothly before the end
+          var typedAt = t0 + 0.22 + cchars.length * 0.085;
+          var outAt = Math.max(typedAt + 2.6, __TOTAL__ - 1.1);
+          tl.to("#callout .callout-chip", { opacity: 0, y: -16, duration: 0.6, ease: "power2.in" }, outAt);
+        }
 
         // Sticker pops (scale only — the framework owns clip opacity)
         STICKERS.forEach(function (s, i) {
@@ -419,12 +546,20 @@ out = (HTML
        .replace("__TITLE_PADTOP__", str(round(0.16 * HAIRLINE)))
        .replace("__MUSIC_AUDIO__", music_audio)
        .replace("__STICKER_IMGS__", sticker_imgs)
+       .replace("__SCREEN_VIDS__", screen_vids)
+       .replace("__CALLOUT_HTML__", callout_html)
+       .replace("__CALLOUT_SFX__", callout_sfx)
+       .replace("__CALLOUT_JSON__", json.dumps(CALLOUT, ensure_ascii=False))
+       .replace("__SCREENS_JSON__", json.dumps(screen_ivals))
        .replace("__GROUPS_JSON__", json.dumps(cap_groups, ensure_ascii=False))
        .replace("__SFX_AUDIO__", sfx_audio)
        .replace("__STICKERS_JSON__", json.dumps(stickers)))
 open(os.path.join(BASE, "index.html"), "w").write(out)
 print(f"[{NAME}] index.html: {len(cap_groups)} caption groups, {len(stickers)} stickers, "
+      f"{len(SCREENS_META)} screen overlay(s), callout {CALLOUT['word'] if CALLOUT else 'none'}, "
       f"title {TITLE!r}, music {MUSIC or 'none'} ({MUSIC_DB}dB), hairline {HAIRLINE}, total {TOTAL}s")
+if screen_dropped:
+    print(f"[{NAME}] note: {screen_dropped} sticker(s) hidden because they fell inside a screen-recording window.")
 
 # Sticker spread audit — relay any of these to the user before render (like the silence audit).
 if sticker_warnings:

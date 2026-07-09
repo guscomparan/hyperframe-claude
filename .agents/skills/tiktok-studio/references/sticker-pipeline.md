@@ -53,38 +53,62 @@ flags/seals/SVGs: `commons.wikimedia.org/w/api.php?action=query&titles=File:<F>&
     `{"base64Data":"data:image/png;base64,...","uploadPath":"images/refs","fileName":"x.png"}`
     → use `data.downloadUrl` (expires ~3 days).
 
-## Brand logos — faithful redraw (`google/nano-banana-edit`)
+## Brands — redraw the LOGOMARK / BRANDMARK only (`google/nano-banana-edit`), NOT the wordmark
 
-Kie's fetcher can't pull Wikimedia directly. Download locally, upload, then edit:
+A brand sticker is the **icon only, with NO wordmark/lettering**, cartoon-redrawn into the same
+flat die-cut style as the concept scenes. Feeding ONLY the icon (no text) keeps diffusion away
+from lettering — the failure that got cartoon-redrawn *wordmarks* rejected — while making the
+brand marks match the rest of the stickers instead of reading as flat stock logos.
+
+**Get the logomark, not the full logo.** Prefer a Wikimedia symbol/icon file; if the brand only
+publishes a horizontal logo (mark + wordmark side by side), **crop the mark off it** (the emblem
+is usually the leftmost square — `crop((0,0,h,h))` of the trimmed logo; re-fetch at a large
+`iiurlwidth` first so the crop isn't tiny). Verified icon files used here:
 
 ```
-ref sources (PREFER Wikimedia — verify the ref by EYE before generating):
-  Wikimedia  commons API ...&titles=File:<Brand>_logo.svg&prop=imageinfo&iiprop=url&iiurlwidth=600
-             -> imageinfo[0].thumburl is a rasterized PNG (Special:FilePath returns raw SVG)
-  GitHub org https://github.com/<Org>.png?size=600     # ONLY if you've confirmed it's the logo
+OpenAI    File:OpenAI logo 2025 (symbol).svg          # the blossom, no "OpenAI" text
+Google    File:Google "G" logo.svg                    # the multicolor G
+Meta      File:Meta Platforms Inc. logo (cropped).svg # the blue infinity loop, no "Meta"
+Microsoft File:Microsoft icon.svg                     # the 4 colored squares
+Amazon    File:Amazon icon.svg                         # the smile arrow
+Broadcom  crop the red emblem off File:Broadcom logo (2016-present).svg
+Nvidia    crop the green EYE off the github.com/NVIDIA avatar (eye+wordmark): mask green-dominant
+          pixels (g>110, g>r+25, g>b+50), bbox-crop -> the eye alone; the wordmark is black so it
+          drops out. (Wikimedia has only the NVIDIA wordmark SVG — no standalone eye file.)
+ref API:  commons API ...&titles=File:<F>&prop=imageinfo&iiprop=url&iiurlwidth=1200
+          -> imageinfo[0].thumburl is a rasterized PNG (Special:FilePath returns raw SVG)
 ```
 
-**Verify every ref before spending a generation.** GitHub org avatars are often NOT the brand
-logo (`getcursor.png` is an unrelated blue ghost; `anysphere.png` is a scenic photo). Cursor's
-real logo is `File:Cursor logo.svg` on Commons. **Abstract monogram marks** (xAI's `𝕏`) make
-nano-banana invent garbage lettering ("SARK") — add *"reproduce the exact shape; do NOT add any
-letters, words or text"* to the prompt. If a brand has no clean logo, reuse a related one (e.g.
-Anysphere → the Cursor logo, since it owns Cursor).
+**Verify every ref by EYE before spending a generation.** Kie's fetcher can't pull Wikimedia —
+download locally, upload (`file-base64-upload`), then edit. **Abstract monogram marks** (xAI's
+`𝕏`) make nano-banana invent garbage lettering — the prompt below already says *"do NOT add any
+letters, words or text"*, which also stops it re-adding the wordmark.
 
 ```json
 { "model": "google/nano-banana-edit",
-  "input": { "prompt": "<EDIT_PROMPT>", "image_urls": ["<uploaded downloadUrl>"],
+  "input": { "prompt": "<LOGOMARK_PROMPT>", "image_urls": ["<uploaded downloadUrl>"],
              "output_format": "png", "aspect_ratio": "1:1" } }
 ```
 
-EDIT_PROMPT: *"Redraw this exact logo as a flat cartoon die-cut sticker. Keep the original
-shape, proportions, lettering and brand colors faithful to the reference. Add one thick white
-die-cut sticker border with a thin dark outline enclosing the whole logo. Bold clean cartoon
-vector look, centered, plain solid white background, no extra elements, no shadows."*
+LOGOMARK_PROMPT: *"Redraw this brand symbol as a single flat cartoon die-cut sticker. Reproduce
+the EXACT shape, proportions and brand colors faithfully from the reference; do NOT add any
+letters, words or text. Bold thick dark outlines, soft cel shading, vibrant saturated colors.
+Enclose the whole symbol in one thick white die-cut sticker border with a thin dark outline.
+Centered, plain solid white background, no shadows, no extra elements."* Then corner-key it
+(`key_sticker.py`) like the scenes. (nano-banana may stylize a black mark's color, e.g. tint the
+OpenAI blossom — that's fine; shape stays faithful. Re-run if you need the exact brand color.)
 
-Brands used here: Claude (Wikimedia `Claude AI symbol.svg`), Anthropic (`Anthropic logo.svg`),
-DeepSeek (`DeepSeek logo.svg`), MiniMax (`github.com/MiniMax-AI`), Moonshot
-(`github.com/MoonshotAI`).
+## Pure wordmarks (no separable icon) — frame the real logo (`frame_logo`, PIL fallback)
+
+**First assume a mark exists and hunt for it** — most "wordmark" brands actually ship a separable
+app-icon/brandmark (Nvidia's green eye, cropped as above; the emblem beside a horizontal logo).
+Only when a brand is GENUINELY plain text with no mark at all do you fall back here: **composite
+the REAL downloaded logo onto a white rounded die-cut card with PIL** (`frame_logo` in
+`gen_stickers.py`) — trim the transparent margin, scale, center on a rounded white rectangle with a
+thin dark outline. Pixel-faithful, no keying, no diffusion on the lettering. Refs come in
+transparent (Wikimedia SVG thumbs are RGBA; some are grayscale `LA`). Default to the icon redraw
+above; this card is the rare exception. (Mistaking Nvidia for wordmark-only shipped a flat card
+that got rejected — look harder for the mark.)
 
 ## Situations — multi-character scenes (`google/nano-banana`)
 
@@ -102,6 +126,44 @@ chef "master chef cooking while a sneaky apprentice copies his recipe"; export c
 "suited bald eagle with a USA badge holding a chip crate from a reaching panda with a China
 armband". For a wordmark inside a scene, say the icon AND text are "enclosed together inside
 one single thick white die-cut border" or the text comes out borderless.
+
+## Power framing — a SUPERHERO character, not the logo (`google/nano-banana`)
+
+When a model/company/brand is described by its **power or how good it is** — "el más poderoso",
+"superpoder", "el mejor", "una bestia", strongest/fastest/smartest — a flat logo-mark undersells
+the beat. Draw it as a **superhero-style cartoon character in that brand's identity** instead: the
+brand's colors as the suit, its mark as a **glowing chest emblem**, muscular build, heroic pose,
+crackling energy aura. This is the **`claude-hero` technique** (from the "Sale Fable 5" opener,
+where Anthropic's model = coral-orange hero + radiant sunburst chest emblem + cape + lightning).
+Reuse the *STYLE*, not the drawing — a distinct hero per brand, same flat thick-outline die-cut
+look. Blind `google/nano-banana` is fine (it's a character, not a faithful logo redraw); just bake
+the brand's real colors + mark into the prompt so it reads as *that* brand. Prompt shape:
+
+> *"A muscular cartoon superhero robot/character in <BRAND>'s colors, a glowing <BRAND MARK> emblem
+> on its chest, huge flexing arms, confident heroic pose, cape, crackling energy aura of
+> superpowers."* + the scene base style. Then corner-key like any scene.
+
+A brand named **neutrally** (just mentioned, not hyped) still uses its plain logo-mark — the hero
+is specifically for the "it's powerful/amazing" moment.
+
+## Command / UI cards — RENDER them, don't AI-generate (exact text)
+
+When a moment needs **exact text** — a terminal command (`.claude/hooks/`), a file path, a
+GitHub/editor file list — **do NOT use nano-banana**: diffusion models garble code/paths. Render
+these deterministically with PIL onto a **transparent** canvas (rounded card + the same thick
+**white die-cut border + thin dark outline** as the AI stickers), so the text is pixel-exact and
+**no keying step is needed** (you control the alpha). Worked example:
+`videos/<name>/gen_ui_stickers.py` (terminal cards with traffic-light dots + a `$ ls .claude/…`
+listing; a GitHub file-explorer card with a highlighted `CLAUDE.md` row). macOS fonts: Menlo
+(`/System/Library/Fonts/Menlo.ttc`) for mono, Arial Bold for sans. Supersample ×2 then LANCZOS
+down for clean edges.
+
+**Slash-mention pairing (house convention).** Every time the creator names a `/`-folder or
+slash-command (`/hooks`, `/agents`, `/commands`, `/skills`, `.claude/`, `/commit`), pair TWO
+images a few seconds apart: the **concept cartoon** (the idea) **AND a terminal command card**
+showing that exact path/command. Place the command card ~2–4 s after the concept on a following
+word in the same explanation. These tight pairs trip the `<5 s` sticker audit — that's expected;
+relay them as the intentional concept+command pairs.
 
 ## Background keying (NOT u2net)
 

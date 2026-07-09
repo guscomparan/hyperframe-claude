@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ingest a dropped recording into its own per-video subfolder, transcribe, scaffold config.
 # Usage: edit/new.sh <name> [path/to/video]
-#   - omit the path to auto-use the single file in inbox/
+#   - omit the path to auto-use the single file in raw-inbox/
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,8 +22,8 @@ BASE="videos/$NAME"
 
 if [ -z "$SRC" ]; then
   shopt -s nullglob
-  files=(inbox/*.MOV inbox/*.mov inbox/*.mp4 inbox/*.MP4)
-  [ ${#files[@]} -eq 1 ] || { echo "Put exactly ONE video in inbox/ (found ${#files[@]}), or pass the path explicitly."; exit 1; }
+  files=(raw-inbox/*.MOV raw-inbox/*.mov raw-inbox/*.mp4 raw-inbox/*.MP4)
+  [ ${#files[@]} -eq 1 ] || { echo "Put exactly ONE video in raw-inbox/ (found ${#files[@]}), or pass the path explicitly."; exit 1; }
   SRC="${files[0]}"
 fi
 [ -f "$SRC" ] || { echo "no such file: $SRC"; exit 1; }
@@ -31,6 +31,18 @@ fi
 mkdir -p "$BASE/stickers"
 echo "[new] $SRC -> $BASE/source.MOV"
 mv "$SRC" "$BASE/source.MOV"
+
+# Screen recordings (phone pointed at the Mac) — OPTIONAL B-roll that replaces the FACE VIDEO
+# (not the voice) for a segment. Only ingested if clips were dropped in screen-inbox/; otherwise
+# this is a no-op and the video builds normally with no screen folders. Map each to spoken words
+# via SCREENS in config.py (build_cut tone-maps + mutes them).
+shopt -s nullglob
+screens=(screen-inbox/*.MOV screen-inbox/*.mov screen-inbox/*.mp4 screen-inbox/*.MP4)
+if [ ${#screens[@]} -gt 0 ]; then
+  mkdir -p "$BASE/screens/raw"
+  echo "[new] ingesting ${#screens[@]} screen recording(s) -> $BASE/screens/raw/"
+  for f in "${screens[@]}"; do echo "       $(basename "$f")"; mv "$f" "$BASE/screens/raw/"; done
+fi
 
 # Transcribe with ElevenLabs Scribe — the ONLY transcription method for this project (accurate
 # proper nouns + tags silences as audio_events). Whisper is NOT used: it mangles brand names.
@@ -53,6 +65,7 @@ echo "[new] ready: $BASE/ (source.MOV, transcript.json, config.py, stickers/)"
 echo
 echo "Next:"
 echo "  1. Fill SEGS + MENTIONS + TITLE in $BASE/config.py (use /tiktok-studio)."
+echo "     If you dropped screen recordings, map them in SCREENS = [(first_word, last_word, \"clip.mov\")]."
 echo "  2. Generate fresh stickers into $BASE/stickers/ for each MENTIONS id."
 echo "  3. edit/build.sh $NAME        # cut + index.html (fast, no full render)"
 echo "  4. npm run dev                # preview $BASE/index.html in the studio"
