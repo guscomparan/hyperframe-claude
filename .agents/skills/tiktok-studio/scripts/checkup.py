@@ -8,7 +8,7 @@ builders can't slip through:
       artifacts + the raw source/cut AUDIO (not just trusting build_cut's own printout).
   (B) IMAGES — every sticker obeys the rules: present, freshly keyed (transparent bg + white
       die-cut border), correctly sized, and — via the contact sheet it writes — on-topic and in
-      the right KIND for the moment (logo-mark / superhero-for-power / real-photo-for-person /
+      the right KIND for the moment (logo-mark / glowing-logo-for-power / real-photo-for-person /
       cartoon-flag / concept-scene). The mechanical checks are automated; the semantic ones you
       confirm by EYE on videos/<name>/_checkup_stickers.png against the printed checklist.
 
@@ -223,8 +223,8 @@ if rows:
     print("  EYEBALL each sticker against the rules (SKILL.md Hard Rule 9/10):")
     print("     • FRESH for THIS video + on-topic to its spoken word (not recycled/off-topic)")
     print("     • BRAND → faithful logo-MARK, no wordmark, NO tint (recolor); GENUINELY-white marks stay white")
-    print("     • POWER / 'how good' / 'superpower' framing → a SUPERHERO-style cartoon character in that")
-    print("       brand's identity (the claude-hero technique — same STYLE, not the same drawing)")
+    print("     • POWER / 'how good' / 'superpower' framing → the REAL logo mark, glowing/empowered")
+    print("       (radiating glow + energy bolts) — NOT a generic character; the mark stays literal")
     print("     • real NAMED person → real photo in a ring (never a caricature)")
     print("     • country → cartoon waving flag; action/analogy → 1–3 char concept scene")
     print("     • never over the face; caption suppressed while it's up")

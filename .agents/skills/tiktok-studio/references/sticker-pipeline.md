@@ -29,9 +29,17 @@ thing**, fed to `nano-banana-edit` as an `image_urls` reference so it stays fait
 
 A full upload-ref → `nano-banana-edit` → key generator for a sticker set lives at
 `videos/<name>/gen_stickers.py` (write one per video; see git history for a worked example with
-LOGO / FLAG / emblem prompts). Reference PNGs: GitHub org avatars
-`github.com/<Org>.png?size=600` (real logos as PNG) and the Wikimedia API `thumburl` for
-flags/seals/SVGs: `commons.wikimedia.org/w/api.php?action=query&titles=File:<F>&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json`.
+LOGO / FLAG / emblem prompts). Reference PNGs, in order of preference: **Simple Icons**
+(`cdn.jsdelivr.net/npm/simple-icons@latest/icons/<slug>.svg` — a curated, verified brand-mark set;
+check the slug exists at simpleicons.org first, e.g. `claude`, `openai`, `x`, `googlegemini`) is
+usually the most accurate and least ambiguous source; fall back to GitHub org avatars
+(`github.com/<Org>.png?size=600`) or the Wikimedia API `thumburl` for flags/seals/SVGs:
+`commons.wikimedia.org/w/api.php?action=query&titles=File:<F>&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json`.
+**A company's GitHub org avatar is NOT always its product's icon** — Anthropic's org avatar is
+their corporate wordmark-adjacent "A" mark, which is a *different* symbol from Claude's actual
+product icon (the sunburst/asterisk — `simple-icons` slug `claude`). Verify by eye against the
+real product (app icon, favicon) before generating; don't assume the company org avatar equals
+the product logo.
 
 ## Kie AI API (key in `.env` as `KIEAI_API_KEY`)
 
@@ -66,7 +74,9 @@ is usually the leftmost square — `crop((0,0,h,h))` of the trimmed logo; re-fet
 `iiurlwidth` first so the crop isn't tiny). Verified icon files used here:
 
 ```
-OpenAI    File:OpenAI logo 2025 (symbol).svg          # the blossom, no "OpenAI" text
+Claude    simple-icons `claude`                       # the 13-ray sunburst/asterisk — NOT
+                                                        # Anthropic's org "A" mark, a different symbol
+OpenAI    simple-icons `openai` (or File:OpenAI logo 2025 (symbol).svg)  # the blossom, no "OpenAI" text
 Google    File:Google "G" logo.svg                    # the multicolor G
 Meta      File:Meta Platforms Inc. logo (cropped).svg # the blue infinity loop, no "Meta"
 Microsoft File:Microsoft icon.svg                     # the 4 colored squares
@@ -75,14 +85,18 @@ Broadcom  crop the red emblem off File:Broadcom logo (2016-present).svg
 Nvidia    crop the green EYE off the github.com/NVIDIA avatar (eye+wordmark): mask green-dominant
           pixels (g>110, g>r+25, g>b+50), bbox-crop -> the eye alone; the wordmark is black so it
           drops out. (Wikimedia has only the NVIDIA wordmark SVG — no standalone eye file.)
+X         simple-icons `x` — the bold crossing-bars mark is correct, but a bare X reads as a
+          generic close/cancel icon out of context. Redraw it INSIDE its real app-icon tile (a
+          black rounded-square, white X centered) rather than floating alone, so it's
+          unambiguously "the X app" and not just an X shape.
 ref API:  commons API ...&titles=File:<F>&prop=imageinfo&iiprop=url&iiurlwidth=1200
           -> imageinfo[0].thumburl is a rasterized PNG (Special:FilePath returns raw SVG)
 ```
 
-**Verify every ref by EYE before spending a generation.** Kie's fetcher can't pull Wikimedia —
-download locally, upload (`file-base64-upload`), then edit. **Abstract monogram marks** (xAI's
-`𝕏`) make nano-banana invent garbage lettering — the prompt below already says *"do NOT add any
-letters, words or text"*, which also stops it re-adding the wordmark.
+**Verify every ref by EYE before spending a generation.** Kie's fetcher can't pull Wikimedia or
+jsdelivr — download locally, upload (`file-base64-upload`), then edit. **Abstract monogram marks**
+(xAI's `𝕏`) make nano-banana invent garbage lettering — the prompt below already says *"do NOT add
+any letters, words or text"*, which also stops it re-adding the wordmark.
 
 ```json
 { "model": "google/nano-banana-edit",
@@ -127,24 +141,29 @@ chef "master chef cooking while a sneaky apprentice copies his recipe"; export c
 armband". For a wordmark inside a scene, say the icon AND text are "enclosed together inside
 one single thick white die-cut border" or the text comes out borderless.
 
-## Power framing — a SUPERHERO character, not the logo (`google/nano-banana`)
+## Power framing — the REAL logo mark, glowing/empowered (`google/nano-banana-edit`)
 
 When a model/company/brand is described by its **power or how good it is** — "el más poderoso",
-"superpoder", "el mejor", "una bestia", strongest/fastest/smartest — a flat logo-mark undersells
-the beat. Draw it as a **superhero-style cartoon character in that brand's identity** instead: the
-brand's colors as the suit, its mark as a **glowing chest emblem**, muscular build, heroic pose,
-crackling energy aura. This is the **`claude-hero` technique** (from the "Sale Fable 5" opener,
-where Anthropic's model = coral-orange hero + radiant sunburst chest emblem + cape + lightning).
-Reuse the *STYLE*, not the drawing — a distinct hero per brand, same flat thick-outline die-cut
-look. Blind `google/nano-banana` is fine (it's a character, not a faithful logo redraw); just bake
-the brand's real colors + mark into the prompt so it reads as *that* brand. Prompt shape:
+"superpoder", "el mejor", "una bestia", strongest/fastest/smartest — a flat plain logo-mark
+undersells the beat. **The fix is NOT to invent an unrelated character** — the real logo mark
+stays the star of the sticker, drawn faithfully from the same reference as any logomark, just
+rendered as dramatically powerful: a radiating glow, crackling energy bolts and a bright
+light-burst aura around the mark. The recognizable brand shape itself never turns into a
+body/robot/figure. (An earlier version of this — full muscular superhero characters, brand colors
+as a "suit" — was rejected by the user for not actually showing the real logo; always base the
+cartoon on the real mark, not just its colors.) Prompt shape, `google/nano-banana-edit` grounded
+on the real reference:
 
-> *"A muscular cartoon superhero robot/character in <BRAND>'s colors, a glowing <BRAND MARK> emblem
-> on its chest, huge flexing arms, confident heroic pose, cape, crackling energy aura of
-> superpowers."* + the scene base style. Then corner-key like any scene.
+> *"Redraw this brand symbol as a single flat cartoon die-cut sticker, reproducing its EXACT
+> shape and proportions faithfully from the reference, in the brand's real color. Surround it
+> with a dramatic radiating glow, crackling energy bolts and bright light rays to convey immense
+> power. Do NOT turn the symbol into a character, body, robot or figure — only the symbol itself
+> glows and radiates energy. Bold thick dark outline on the mark, enclosed in one thick white
+> die-cut sticker border with a thin dark outline, centered, plain solid white background."*
+> Then corner-key like any logomark.
 
-A brand named **neutrally** (just mentioned, not hyped) still uses its plain logo-mark — the hero
-is specifically for the "it's powerful/amazing" moment.
+A brand named **neutrally** (just mentioned, not hyped) uses the plain logomark with no glow —
+the energy treatment is specifically for the "it's powerful/amazing" moment.
 
 ## Command / UI cards — RENDER them, don't AI-generate (exact text)
 
