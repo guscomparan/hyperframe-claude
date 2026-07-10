@@ -75,6 +75,15 @@ voiced at 26.84) shows up the same way; fix that one at the SOURCE — anchor th
 true onset and correct the word's `start` in `transcript.json` — not with a fragile cut-time `CUT_KILL`
 (which drifts when any upstream edit changes segment lengths).
 
+Same failure, different trigger: a **multi-word number spoken but transcribed as one token** (e.g.
+"cinco punto seis" spoken → Scribe emits a single `"5.6,"` token). If Scribe's `start` for that
+token lands late — after the digit has already started being spoken — the internal-gap splitter
+reads the gap to the PRECEDING word as `> MAX_GAP` and slices off the token's own onset (symptom:
+"the first word of the number gets cut"). Diagnose with the same fine-grained source-audio RMS
+envelope (~10ms steps) around the boundary to find the true onset, then correct that token's
+`start` in `transcript.json` — same fix as a held-onset word, just on a numeral token instead of a
+regular word.
+
 ## The audits are MANDATORY — all four must be 0
 
 `build_cut.py` prints four audits every run — **silence**, **dropped-word**, **boundary-clip**

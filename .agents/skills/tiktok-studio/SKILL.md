@@ -77,10 +77,20 @@ are **never** altered — everything is overlay, timing, and audio on top of the
    it for the new context. **Use a measured number of images — at most 15 per video** (a mix of
    company logos and concept/situation scenes), **spread across the runtime with ≥5 s between
    sticker moments**. The 5 s spacing is WAIVED only for **enumerations** — naming several
-   companies/people/examples in a row, each warranting its own sticker back-to-back.
+   companies/people/examples in a row, each warranting its own sticker back-to-back — but for
+   **3+ items named within well under a second of each other** (e.g. "Sol, Terra y Luna"), prefer
+   **ONE combined image showing all of them together** over 3+ separate rapid pops: it reads far
+   better than a flicker of near-simultaneous stickers, and it frees up budget under the 15-image
+   cap for other moments (rejected by the user once as "almost altogether", fixed by combining).
    `build_comp.py` prints a **sticker audit** (count + sub-5 s-gap warnings, auto-allowing tight
    enumeration runs <2 s apart); **relay any flagged inconsistency to the user before
-   rendering**, exactly like the silence audit. Captions must still fit in the gaps.
+   rendering**, exactly like the silence audit. Captions must still fit in the gaps. **Before
+   calling the sticker set done, compute the gap between every consecutive pair of mentions (in
+   cut-timeline seconds) and look for long caption-only stretches with no visual support** — as a
+   guide, >12–15 s bare is worth a look. Re-read the transcript for a moment worth illustrating in
+   each such stretch (a brand mentioned neutrally, a concept, an action) rather than only
+   illustrating the first obvious pass; this was missed in a real video (several 15–33 s bare
+   stretches) until the user pointed it out.
 10. **Every image is a CARTOON, but grounded in the REAL thing as a reference — never blind,
    never the plain logo.** Download the real asset first (brand mark, person's photo, flag,
    emblem) and feed it to `google/nano-banana-edit` as `image_urls` so the cartoon stays
@@ -93,29 +103,39 @@ are **never** altered — everything is overlay, timing, and audio on top of the
    `nano-banana-edit` it into the **same flat cartoon die-cut style as the other stickers**.
    Feeding ONLY the icon keeps diffusion away from lettering, so the marks match the concept
    scenes instead of reading as flat stock logos. **Never redraw a wordmark** (diffusion mangles
-   text — rejected). **Assume a mark EXISTS and hunt for it first** — most "wordmark" brands have
-   a separable app-icon/brandmark (Nvidia's green eye, cropped from the github.com/NVIDIA avatar;
-   the emblem beside a horizontal logo). Only a brand with GENUINELY no icon — plain text and
+   text — rejected). **Assume a mark EXISTS and hunt for it first** — check **Simple Icons**
+   (`cdn.jsdelivr.net/npm/simple-icons@latest/icons/<slug>.svg`, verify the slug at
+   simpleicons.org) before anything else — it's a curated, verified brand-mark set and covers
+   most "wordmark" brands' separable app-icon/brandmark too (Nvidia's green eye, cropped from the
+   github.com/NVIDIA avatar; the emblem beside a horizontal logo). **A company's GitHub org
+   avatar is NOT always its product's icon** — e.g. Anthropic's org avatar (an "A" mark) is a
+   *different symbol* from Claude's actual product icon (the sunburst/asterisk, `simple-icons`
+   slug `claude`); verify by eye against the real product before generating. A bare single-glyph
+   mark that could read as a generic UI symbol (X's crossing bars looking like a close/cancel
+   icon) should be drawn inside its real app-icon tile (X's black rounded-square, white X
+   centered) rather than floating alone. Only a brand with GENUINELY no icon — plain text and
    nothing else — falls back to the framed REAL logo card (`frame_logo`). Country → cartoon
-   waving flag from the real flag; concept → minimal cartoon scene. **POWER framing → SUPERHERO
-   cartoon, not the logo:** when a model/company/brand is described by its *power or how good it is*
-   ("el más poderoso", "superpoder", "el mejor", "una bestia", strongest/fastest), don't settle for
-   the plain logo-mark — draw it as a **superhero-style cartoon character in that brand's identity**
-   (its colors + its mark as a glowing chest emblem), muscular / heroic pose / energy aura. This is
-   the **`claude-hero` technique** (born from the "Sale Fable 5" opener): reuse the *STYLE*, not the
-   same drawing — a distinct hero per brand, same flat die-cut look. Generate with `google/nano-banana`,
-   grounded in the brand's real colors/mark. (A brand named neutrally still uses its logo-mark; the
-   hero is specifically for the "it's powerful/amazing" beat.) **Exception — a real, NAMED
-   person is the one thing you do NOT cartoonize:** use a REAL photo framed in a ring
-   (`scripts/make_avatar.py`, which **centers the crop on the face** — same ring/outline as the
-   creator's own avatar), never a caricature.
+   waving flag from the real flag; concept → minimal cartoon scene. **POWER framing → the REAL
+   logo mark, glowing/empowered, NOT a generic character:** when a model/company/brand is
+   described by its *power or how good it is* ("el más poderoso", "superpoder", "el mejor", "una
+   bestia", strongest/fastest), don't settle for the plain flat logo-mark, but don't invent an
+   unrelated character either — **redraw the real mark faithfully** (same reference + prompt as
+   any logomark) with a dramatic radiating glow, crackling energy bolts and a bright light-burst
+   aura around it; the recognizable brand shape itself never turns into a body/robot/figure.
+   (An earlier version of this — full muscular superhero characters using only the brand's colors
+   — was rejected by the user for not actually showing the real logo.) Generate with
+   `google/nano-banana-edit`, grounded on the real reference. (A brand named neutrally still uses
+   the plain logo-mark with no glow; the energy treatment is specifically for the "it's
+   powerful/amazing" beat.) **Exception — a real, NAMED person is the one thing you do NOT
+   cartoonize:** use a REAL photo framed in a ring (`scripts/make_avatar.py`, which **centers the
+   crop on the face** — same ring/outline as the creator's own avatar), never a caricature.
 11. **Run the FULL CHECKUP before you EVER present the video or suggest titles — it is a gate, not
    optional.** `python3 edit/checkup.py <name>` independently double-checks (A) that **all the voice
    is spoken correctly** — re-deriving the silence, dropped-word, **boundary-clip** (voiced
    word-endings — the "you cut my voice" failure) and RMS audits from the raw source/cut AUDIO, plus
    a completeness check that every kept word made it into the captions — and (B) that **every image
    obeys the rules** (present, freshly keyed, right size; + a `_checkup_stickers.png` contact sheet
-   you MUST eyeball for on-topic + correct KIND per Rule 9/10, incl. the superhero rule). It must
+   you MUST eyeball for on-topic + correct KIND per Rule 9/10, incl. the power-framing rule). It must
    exit **PASS** (0 hard fails) and you must resolve its review flags AND eyeball the sheet **before**
    telling the user the video is ready. Never present a cut whose checkup hasn't passed. (This is how
    the recurring "cuts in my voice" / off-topic-image failures get caught every time, not by luck.)
@@ -230,10 +250,11 @@ Image kinds:
   acting out the moment, e.g. "scientists shoveling money into a robot's head"). Generate with
   **`google/nano-banana`**. Whenever the speaker describes an action or analogy, make an image.
 - **Brand/model framed by its POWER** ("el más poderoso", "superpoder", "el mejor", how
-  good/strong it is) → a **superhero-style cartoon character** in that brand's identity (its colors
-  + mark as a glowing chest emblem), muscular/heroic, energy aura — the **`claude-hero` technique**
-  (Hard Rule 10). `google/nano-banana`; same flat die-cut STYLE, a distinct hero per brand (not the
-  same drawing). Use this over the plain logo-mark whenever the beat is "it's powerful/amazing".
+  good/strong it is) → **the real logo mark, glowing/empowered** — same faithful redraw as a
+  normal logomark, surrounded by a radiating glow, energy bolts and light rays; the mark itself
+  never becomes a character/body/robot (Hard Rule 10). `google/nano-banana-edit`, grounded on the
+  real reference. Use this over the plain (non-glowing) logo-mark whenever the beat is "it's
+  powerful/amazing".
 - **Real, named people** → **a real photo, NOT a cartoon** (Hard Rule 10). Fetch a portrait
   (Wikimedia `Special:FilePath/<Name>.jpg?width=600`, or an official source), frame it as a
   circle with `scripts/make_avatar.py` — which **centers the crop on the face** (skin-tone
@@ -362,7 +383,7 @@ edit/export.sh <name>    # ONLY once checkup passes + approved — render @60fps
 `checkup.py` is your last line of defense before the user ever sees the video (Step 6 confirms
 title/handle *after*). It re-derives every voice audit from the raw audio (so a clipped word or a
 dropped word is caught independently of the builders) and mechanically vets every sticker, then
-writes a contact sheet you review by eye for on-topic + correct KIND (logo-mark / superhero-for-power
+writes a contact sheet you review by eye for on-topic + correct KIND (logo-mark / glowing-logo-for-power
 / real-photo-for-person / flag / scene). If it FAILS or flags anything, fix and re-run — never
 present a video whose checkup isn't green.
 `export.sh` writes `videos/<name>/<name>_REC709.mp4` — the single universal **Rec.709 (1-1-1),
