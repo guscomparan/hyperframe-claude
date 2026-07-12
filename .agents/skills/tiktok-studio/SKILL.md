@@ -69,6 +69,11 @@ are **never** altered — everything is overlay, timing, and audio on top of the
    (source, transcript, `config.py`, cut, stickers, `index.html`, render). Use the helper
    scripts (below) which take a `<name>`; never edit two videos' shared files. Do NOT copy the
    whole project per video — just make a new `videos/<name>/` via `edit/new.sh`.
+   **Parallel sessions:** several Claude sessions can run this pipeline at once, each on a
+   **different** `<name>`. Only ever build/export/`finish` **your own** `<name>` (never another
+   session's); ingest by explicit path when the shared `raw-inbox/`/`screen-inbox/` may hold other
+   drops (`edit/new.sh <name> path/to/clip.MOV`); and don't edit shared pipeline code (`edit/*`, the
+   skills, root `CLAUDE.md`) mid-job. See CLAUDE.md → "Concurrent sessions".
 9. **Generate ALL images fresh for each video; never recycle another video's stickers.** The
    sticker PNGs in `assets/stickers/` belong to the video they were made for. For a new video,
    regenerate every image from THAT transcript's mentions — do not reuse `claude.png`,
