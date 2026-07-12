@@ -21,6 +21,10 @@ BASE="videos/$NAME"
 [ -e "$BASE" ] && { echo "videos/$NAME already exists — pick another name or 'edit/finish.sh $NAME' first."; exit 1; }
 
 if [ -z "$SRC" ]; then
+  # raw-inbox/ is a SHARED drop zone. With multiple Claude sessions running at once, pass the
+  # source path explicitly instead of relying on this auto-pick so you never grab another
+  # session's drop. The "exactly ONE file" check below is the concurrency guard: if two raws are
+  # waiting it refuses rather than guess. (See CLAUDE.md -> "Concurrent sessions".)
   shopt -s nullglob
   files=(raw-inbox/*.MOV raw-inbox/*.mov raw-inbox/*.mp4 raw-inbox/*.MP4)
   [ ${#files[@]} -eq 1 ] || { echo "Put exactly ONE video in raw-inbox/ (found ${#files[@]}), or pass the path explicitly."; exit 1; }

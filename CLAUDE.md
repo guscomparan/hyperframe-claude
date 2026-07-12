@@ -112,6 +112,45 @@ atomic, do it as one PR," proceed and note why in the PR description. If a task 
 keeps growing, stop and re-plan rather than silently expanding scope. When asked "is this ready
 for a PR?", include the file count in the answer.
 
+## Branch naming — suggest one with EVERY tracked change
+
+Any change to **git-tracked, shared** files (`edit/*` pipeline scripts, the skills under
+`.agents/skills/*`, `CLAUDE.md`, root `index.html`/`meta.json`) will become a commit/PR.
+**Whenever you make such a change, proactively suggest a branch name for it — every time, without
+being asked.** State the suggested name plainly (and a scoped alternative if the work could be
+split differently); you don't need to create the branch or commit unless the user asks.
+
+- **Convention (match existing history):** kebab-case, concern-scoped, no date or username — e.g.
+  `sticker-pipeline-improvements`, `checkup-ready-pipeline`, `fix-claude-review-turns`,
+  `title-position-enhanced`. Verb-first (`add-…`, `fix-…`) or noun-first are both fine.
+- **One branch per concern** (ties to PR Sizing above): if a change spans unrelated concerns,
+  suggest splitting into separate branches rather than one catch-all name.
+- **Not needed for video work:** editing a video under `videos/<name>/` is gitignored and produces
+  no tracked change — no branch. This rule is for pipeline/skill/doc changes only.
+
+## Concurrent sessions (several Claude Code sessions at once)
+
+Multiple sessions can edit **different** videos in parallel. Every per-video folder and both drop
+zones are gitignored (`videos/*`, `raw-inbox/*`, `screen-inbox/*`) and every pipeline script is
+`<name>`-scoped, so parallel work on different `<name>`s does not collide — **provided each session
+obeys these four rules:**
+
+1. **One session = one `videos/<name>/`.** Only build/export/checkup/`finish` **your own** `<name>`.
+   `edit/finish.sh <name>` deletes a whole video folder — never run it (or any other write) against
+   another session's video. Pick a unique `<name>`; `edit/new.sh` refuses an existing
+   `videos/<name>/`, which doubles as the lock.
+2. **Ingest by explicit path.** `raw-inbox/` and `screen-inbox/` are shared drop zones. When other
+   sessions may be active, pass the source explicitly (`edit/new.sh <name> path/to/clip.MOV`)
+   instead of relying on the "single file in `raw-inbox/`" auto-pick — so you never grab another
+   session's drop.
+3. **Don't touch shared pipeline code mid-job.** `edit/*`, `.agents/skills/*`, and the root
+   `CLAUDE.md`/`index.html`/`meta.json` are shared and git-tracked. A video-editing job must not
+   modify them; pipeline/skill changes are a separate, single-session task.
+4. **The preview server is a shared singleton — don't kill it.** Delivery here is the exported
+   `videos/<name>/<name>_REC709.mp4`, watched from the folder — not the live server. If you do run
+   `npm run dev`, reuse the one already running; never `--kill-all`, `--force-new`, or Ctrl-C it out
+   from under other sessions.
+
 ## Key Rules
 
 1. Every timed element needs `data-start`, `data-duration`, and `data-track-index`
