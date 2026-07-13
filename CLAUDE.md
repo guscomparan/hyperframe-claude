@@ -114,19 +114,14 @@ for a PR?", include the file count in the answer.
 
 ## Branch naming — suggest one with EVERY tracked change
 
-Any change to **git-tracked, shared** files (`edit/*` pipeline scripts, the skills under
-`.agents/skills/*`, `CLAUDE.md`, root `index.html`/`meta.json`) will become a commit/PR.
-**Whenever you make such a change, proactively suggest a branch name for it — every time, without
-being asked.** State the suggested name plainly (and a scoped alternative if the work could be
-split differently); you don't need to create the branch or commit unless the user asks.
+**The moment you edit a git-tracked shared file — `edit/*`, `.agents/skills/*`, `CLAUDE.md`, root
+`index.html`/`meta.json` — state a suggested branch name for it, unprompted, every time.** You
+needn't create or commit it unless asked.
 
-- **Convention (match existing history):** kebab-case, concern-scoped, no date or username — e.g.
-  `sticker-pipeline-improvements`, `checkup-ready-pipeline`, `fix-claude-review-turns`,
-  `title-position-enhanced`. Verb-first (`add-…`, `fix-…`) or noun-first are both fine.
-- **One branch per concern** (ties to PR Sizing above): if a change spans unrelated concerns,
-  suggest splitting into separate branches rather than one catch-all name.
-- **Not needed for video work:** editing a video under `videos/<name>/` is gitignored and produces
-  no tracked change — no branch. This rule is for pipeline/skill/doc changes only.
+- **Convention:** kebab-case, concern-scoped, no date/username — e.g. `sticker-pipeline-improvements`,
+  `checkup-ready-pipeline`, `fix-claude-review-turns`. Verb- or noun-first both fine.
+- **One branch per concern:** split unrelated concerns into separate branches, not one catch-all.
+- **Video work needs none:** `videos/<name>/` is gitignored — this rule is for pipeline/skill/doc changes only.
 
 ## Concurrent sessions (several Claude Code sessions at once)
 
