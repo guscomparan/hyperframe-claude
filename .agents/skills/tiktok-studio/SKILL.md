@@ -108,7 +108,17 @@ are **never** altered — everything is overlay, timing, and audio on top of the
    `nano-banana-edit` it into the **same flat cartoon die-cut style as the other stickers**.
    Feeding ONLY the icon keeps diffusion away from lettering, so the marks match the concept
    scenes instead of reading as flat stock logos. **Never redraw a wordmark** (diffusion mangles
-   text — rejected). **Assume a mark EXISTS and hunt for it first** — check **Simple Icons**
+   text — rejected). **MANDATORY fidelity gate (this is how the recurring "wrong logo" complaint
+   gets fixed): after generating each brand mark, put the REAL reference next to the output
+   (`logo_kit.verify_sheet`) and confirm it's UNMISTAKABLY the same logo** — nano-banana drifts
+   (recolors a black mark, invents a center shape, restructures an abstract mark). Regenerate
+   naming the drift; if it still won't match in ~2 tries (abstract marks like Zhipu's cluster),
+   **`frame_logo` the real mark — accuracy beats a pretty-but-wrong cartoon.** **Two brands named
+   together → generate each as its OWN single sticker, verify each, then `logo_kit.compose_pair`
+   them side-by-side — NEVER cram two logos into one nano-banana prompt (it mangles both).** And
+   **eyeball every ref**: `simple-icons` returns a WORDMARK for some slugs (`coinbase`, `uber`) and
+   an outdated/wrong mark for others (Coinbase is a blue circle-in-circle coin, not a "C" tile) —
+   use the official Wikimedia icon or `frame_logo` instead. **Assume a mark EXISTS and hunt for it first** — check **Simple Icons**
    (`cdn.jsdelivr.net/npm/simple-icons@latest/icons/<slug>.svg`, verify the slug at
    simpleicons.org) before anything else — it's a curated, verified brand-mark set and covers
    most "wordmark" brands' separable app-icon/brandmark too (Nvidia's green eye, cropped from the

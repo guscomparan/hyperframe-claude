@@ -89,9 +89,26 @@ X         simple-icons `x` — the bold crossing-bars mark is correct, but a bar
           generic close/cancel icon out of context. Redraw it INSIDE its real app-icon tile (a
           black rounded-square, white X centered) rather than floating alone, so it's
           unambiguously "the X app" and not just an X shape.
+Coinbase  File:Coinbase Icon.png = the OFFICIAL blue circle-in-circle "coin" mark. NOT the old
+          blue "C" app-tile (outdated — shipped wrong once). ⚠ simple-icons `coinbase` is a
+          WORDMARK, not the icon.
+Uber      genuinely a WORDMARK now (no separable icon) -> frame the real "Uber" wordmark
+          (`frame_logo`), never redraw it. ⚠ simple-icons `uber` is the wordmark too.
+Airbnb    simple-icons `airbnb` = the coral Bélo loop (correct), or crop it off File:Airbnb Logo
+          Bélo.svg.
+Kimi      black app-tile, white "K" + blue dot (kimi.com favicon.ico, largest frame; crop the
+          low-res smudge off the bottom). Redraw as a TILE.
+GLM/Zhipu File:Zhipu AI.png -> crop the blue molecular-sphere mark off the left (drop "ZHIPU·AI").
+          The abstract dot-cluster is one diffusion CAN'T reliably match (it turns it into a
+          symmetric snowflake) -> `frame_logo` the real sphere.
 ref API:  commons API ...&titles=File:<F>&prop=imageinfo&iiprop=url&iiurlwidth=1200
           -> imageinfo[0].thumburl is a rasterized PNG (Special:FilePath returns raw SVG)
 ```
+
+**⚠ simple-icons returns a WORDMARK (plain text) for some brands** (`coinbase`, `uber`, and
+others) — feeding that to nano-banana reproduces the lettering and mangles it. Always EYEBALL the
+ref: if it's text, use the official icon file (Wikimedia) or the app-icon tile, or `frame_logo`
+the wordmark. Helper: `logo_kit.si_ref()` prints a warning for known-wordmark slugs.
 
 **Verify every ref by EYE before spending a generation.** Kie's fetcher can't pull Wikimedia or
 jsdelivr — download locally, upload (`file-base64-upload`), then edit. **Abstract monogram marks**
@@ -109,8 +126,33 @@ the EXACT shape, proportions and brand colors faithfully from the reference; do 
 letters, words or text. Bold thick dark outlines, soft cel shading, vibrant saturated colors.
 Enclose the whole symbol in one thick white die-cut sticker border with a thin dark outline.
 Centered, plain solid white background, no shadows, no extra elements."* Then corner-key it
-(`key_sticker.py`) like the scenes. (nano-banana may stylize a black mark's color, e.g. tint the
-OpenAI blossom — that's fine; shape stays faithful. Re-run if you need the exact brand color.)
+(`key_sticker.py`) like the scenes.
+
+### MANDATORY: verify the GENERATED mark against the REAL logo (this is the fix for the recurring "wrong logo" failures)
+
+Generating from the right ref is NOT enough — **nano-banana drifts** (recolors a black mark teal,
+invents a center shape, or restructures an abstract mark). **After generating every brand mark,
+put the real reference next to the output and confirm it is UNMISTAKABLY the same logo** (shape,
+color, identity). Use `logo_kit.verify_sheet([(real_ref, generated, label), ...], out)` → eyeball
+the real|generated grid. If a mark doesn't match:
+1. **Regenerate** with a stricter prompt naming the specific drift ("keep it SOLID BLACK, do NOT
+   recolor; do NOT add a center hexagon"). Real fixes seen: OpenAI came back teal+hexagon → forced
+   black; Claude came back as a paint-splat → named "13-ray sunburst".
+2. If it still won't match after ~2 tries (**abstract/organic marks** like the Zhipu cluster are
+   the usual offenders), **`frame_logo` the real mark** — pixel-exact beats a pretty-but-wrong
+   cartoon. Accuracy always wins over style here; the user rejects wrong logos every time.
+
+Never ship a brand sticker whose generated mark you haven't eyeballed against the real one.
+
+### Two brands named together (enumeration) → generate SINGLES, then COMPOSE — never one prompt
+
+Cramming two logos into ONE nano-banana call mangles BOTH (they blend, swap colors, lose shape).
+For a "Kimi y GLM" / "Uber y Airbnb" / "OpenAI o Anthropic" beat: generate **each brand as its own
+single die-cut sticker** (single redraws stay faithful — DeepSeek, OpenAI, Lindy all came out
+right), verify each, then **`logo_kit.compose_pair(a_keyed, b_keyed, out)`** places the two
+side-by-side on one transparent canvas (longest side auto-capped at 1300 so it clears checkup's
+1400 limit — a wide framed wordmark like Uber needs this). A cartoon mark + a framed-real mark
+(e.g. cartoon Kimi + framed Zhipu) in one pair is fine — both correct beats both cartoon.
 
 ## Pure wordmarks (no separable icon) — frame the real logo (`frame_logo`, PIL fallback)
 
